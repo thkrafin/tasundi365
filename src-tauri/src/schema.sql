@@ -1,0 +1,34 @@
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS habits(id TEXT PRIMARY KEY, kind TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS templates(
+ id TEXT NOT NULL REFERENCES habits, start TEXT NOT NULL, stop TEXT,
+ title TEXT NOT NULL, target INTEGER NOT NULL, position INTEGER NOT NULL,
+ PRIMARY KEY(id,start), CHECK(stop IS NULL OR stop>start)
+);
+CREATE INDEX IF NOT EXISTS template_dates ON templates(start,stop);
+CREATE TABLE IF NOT EXISTS daily_notes(day TEXT PRIMARY KEY, body TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS daily_logs(
+ day TEXT NOT NULL, id TEXT NOT NULL REFERENCES habits, title TEXT NOT NULL,
+ target INTEGER NOT NULL, position INTEGER NOT NULL, actual INTEGER NOT NULL,
+ hidden INTEGER NOT NULL, single INTEGER NOT NULL,
+ PRIMARY KEY(day,id), CHECK(actual>=0 AND target>0)
+);
+CREATE INDEX IF NOT EXISTS habit_history ON daily_logs(id,day);
+CREATE TABLE IF NOT EXISTS exercise_sets(
+ day TEXT, id TEXT, slot INTEGER, reps INTEGER NOT NULL, goal INTEGER NOT NULL,
+ PRIMARY KEY(day,id,slot), FOREIGN KEY(day,id) REFERENCES daily_logs ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS prayers(
+ day TEXT, id TEXT, slot INTEGER, done INTEGER NOT NULL,
+ PRIMARY KEY(day,id,slot), FOREIGN KEY(day,id) REFERENCES daily_logs ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS timers(
+ day TEXT, id TEXT, slot INTEGER, minutes INTEGER NOT NULL,
+ deadline INTEGER NOT NULL, remaining INTEGER, credited INTEGER NOT NULL,
+ PRIMARY KEY(day,id,slot), FOREIGN KEY(day,id) REFERENCES daily_logs ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS pending_timers ON timers(deadline) WHERE deadline>0;
+CREATE TABLE IF NOT EXISTS sessions(
+ day TEXT, id TEXT, ordinal INTEGER, seconds INTEGER NOT NULL, finished INTEGER NOT NULL,
+ PRIMARY KEY(day,id,ordinal), FOREIGN KEY(day,id) REFERENCES daily_logs ON DELETE CASCADE
+);

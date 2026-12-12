@@ -1,0 +1,176 @@
+const { chromium } = require('@playwright/test')
+const { spawn } = require('node:child_process')
+const fs = require('node:fs'),
+  path = require('node:path'),
+  os = require('node:os'),
+  assert = require('node:assert/strict')
+const { createInterface } = require('node:readline')
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'tasundi-browser-'))
+const child = spawn(
+  'src-tauri/target/debug/examples/test_bridge.exe',
+  [path.join(temp, 'test.db')],
+  { stdio: ['pipe', 'pipe', 'inherit'] },
+)
+const pending = []
+createInterface({ input: child.stdout }).on('line', (line) => {
+  const response = JSON.parse(line),
+    [resolve, reject] = pending.shift()
+  response.error ? reject(Error(response.error)) : resolve(response.ok)
+})
+const db = (req) =>
+  new Promise((resolve, reject) => {
+    pending.push([resolve, reject])
+    child.stdin.write(JSON.stringify(req) + '\n')
+  })
+async function run() {
+  const { createServer } = await import('vite')
+  const server = await createServer({ server: { port: 5192, host: '127.0.0.1' } })
+  await server.listen()
+  const browser = await chromium.launch({ channel: 'chrome', headless: true })
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+      timezoneId: 'Asia/Dhaka',
+    })
+    page.setDefaultTimeout(20000)
+    page.setDefaultNavigationTimeout(90000)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.exposeFunction('testDatabase', db)
+    await page.clock.install({ time: new Date('2024-02-28T23:59:00+06:00') })
+    await page.goto('http://127.0.0.1:5192')
+    await page.waitForSelector('.daycard')
+    await page.context().setOffline(true)
+    const center = () => page.locator('.daycard.selected').getAttribute('data-date')
+    const btn = (name) => page.getByRole('button', { name, exact: true })
+    assert.equal(await center(), '2024-02-28')
+    await page.clock.fastForward(65000)
+    assert.equal(await center(), '2024-02-29')
+    for (const [width, height] of [
+      [320, 640],
+      [360, 740],
+      [390, 844],
+      [430, 932],
+    ]) {
+      await page.setViewportSize({ width, height })
+      const size = await page.evaluate(() => [
+        document.body.scrollWidth,
+        document.querySelector('.week').getBoundingClientRect().bottom,
+        document.querySelector('nav').getBoundingClientRect().top,
+      ])
+      assert.ok(size[0] <= width && size[1] <= size[2], `layout ${width}x${height}: ${size}`)
+    }
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.screenshot({ path: 'tests/week.png' })
+    await btn('Toggle theme').click()
+    assert.equal(
+      await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
+      'rgb(0, 0, 0)',
+    )
+    await page.screenshot({ path: 'tests/dark.png' })
+    const gesture = async (ratio) =>
+      page.evaluate((ratio) => {
+        const main = document.querySelector('main')
+        for (const [event, length] of [
+          ['touchstart', 100],
+          ['touchmove', 100 * ratio],
+          ['touchmove', 100 * ratio],
+          ['touchend', 0],
+          ['touchend', 0],
+        ]) {
+          const touches = length
+            ? [0, length].map(
+                (x, i) => new Touch({ identifier: i, target: main, clientX: x, clientY: 40 }),
+              )
+            : []
+          main.dispatchEvent(new TouchEvent(event, { touches, bubbles: true, cancelable: true }))
+        }
+      }, ratio)
+    await gesture(0.5)
+    assert.equal(await page.locator('.cell').count(), 29)
+    await gesture(0.5)
+    assert.equal(await page.locator('.cell').count(), 366)
+    await page.locator('[data-date="2024-12-31"]').click()
+    assert.equal(await center(), '2024-12-31')
+    await gesture(2)
+    await page.getByLabel('Fajr').check()
+    await page.getByLabel('Morning repetitions').fill('20')
+    await page.getByLabel('Noon repetitions', { exact: true }).fill('20')
+    await page.getByLabel('Noon repetitions', { exact: true }).blur()
+    assert.equal(await page.locator('[data-kind=squat] .percent').textContent(), '66.7%')
+    await page.getByLabel('Daily notes').fill('Offline note\nদৈনিক')
+    await page.locator('textarea').press('End')
+    await page.locator('textarea').pressSequentially(' 365')
+    await btn('Start Set 1').click()
+    await btn('Start study').click()
+    await page.clock.fastForward(60100)
+    await btn('Pause study').click()
+    await page.waitForFunction(() =>
+      document.querySelector('[data-kind=study] small').textContent.includes('1 /'),
+    )
+    await page.context().setOffline(false)
+    await page.reload()
+    await page.waitForSelector('.daycard')
+    assert.equal(await center(), '2024-02-29')
+    await page.getByLabel('Go to date').fill('2024-12-31')
+    await page.locator('.daycard.selected').click()
+    assert.equal(await page.getByLabel('Daily notes').inputValue(), 'Offline note\nদৈনিক 365')
+    assert.ok(await page.getByLabel('Fajr').isChecked())
+    assert.equal(await btn('Pause Set 1').count(), 1)
+    await page.clock.fastForward(310000)
+    assert.equal(await page.getByLabel('Complete Set 1').isChecked(), false)
+    assert.equal(await btn('Start Set 1').count(), 1)
+    await page.getByLabel('New habit title').fill('Daily reading')
+    await page.getByLabel('Repeat daily').check()
+    await btn('Add').click()
+    await page.getByLabel('Complete Daily reading').check()
+    await btn('Settings for Daily reading').click()
+    await btn('Move up').click()
+    await btn('Duplicate for today').click()
+    assert.equal(await page.locator('[data-kind=check]').count(), 2)
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await page.screenshot({ path: 'tests/daily.png' })
+    await btn('Settings').click()
+    const saved = page.waitForEvent('download')
+    await btn('Export JSON').click()
+    const download = await saved
+    const backup = await download.path()
+    const exported = JSON.parse(fs.readFileSync(backup, 'utf8'))
+    assert.equal(exported.days['2024-12-31'].notes, 'Offline note\nদৈনিক 365')
+    await btn('Close settings').click()
+    await page.getByLabel('Daily notes').fill('After backup')
+    await btn('Settings').click()
+    page.once('dialog', (d) => d.accept())
+    await page.locator('input[type=file]').setInputFiles(backup)
+    await page.locator('dialog[open]').waitFor({ state: 'hidden' })
+    assert.equal(await page.getByLabel('Daily notes').inputValue(), 'Offline note\nদৈনিক 365')
+    await btn('Settings').click()
+    page.once('dialog', (d) => d.accept())
+    await btn('Undo last restore').click()
+    await page.locator('dialog[open]').waitFor({ state: 'hidden' })
+    assert.equal(await page.getByLabel('Daily notes').inputValue(), 'After backup')
+    await btn('Weekly').click()
+    await btn('Today').click()
+    assert.equal(await center(), '2024-02-29')
+    assert.deepEqual(errors, [])
+    console.log(
+      'PASS: Rust SQLite + Svelte, 4 portrait sizes, offline edits, light/AMOLED, midnight, pinch, leap/year anchor, prayers, squats, study, timer reload/expiry, custom habits, reorder/duplicate, Unicode notes.',
+    )
+  } finally {
+    await browser.close()
+    await server.close()
+  }
+}
+run()
+  .catch((e) => {
+    console.error(e)
+    process.exitCode = 1
+  })
+  .finally(() => {
+    child.stdin.end()
+    child.kill()
+    process.exit(process.exitCode || 0)
+  })

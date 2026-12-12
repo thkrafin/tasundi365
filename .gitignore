@@ -1,0 +1,17 @@
+/node_modules/
+/dist/
+/output/
+/src-tauri/target/
+/src-tauri/gen/schemas/
+*.log
+*.db
+*.db-shm
+*.db-wal
+*.jks
+*.keystore
+*.apk
+.idea/
+.kotlin/
+local.properties
+*.aab
+*.idsig

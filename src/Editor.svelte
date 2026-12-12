@@ -1,0 +1,422 @@
+<script lang="ts">
+  import {
+    ArrowUp,
+    ArrowDown,
+    Copy,
+    Plus,
+    Trash2,
+    MoreHorizontal,
+    ChevronDown,
+    Check,
+  } from 'lucide-svelte'
+  import Timer from './Timer.svelte'
+  import {
+    actual,
+    active,
+    changeTimer,
+    emptyDay,
+    entries,
+    fraction,
+    int,
+    makeLog,
+    minutes,
+    percent,
+    split,
+    total,
+    uid,
+    versioned,
+    clock,
+    type Day,
+    type State,
+    type Log,
+    type Kind,
+    type Template,
+  } from './model'
+  export let state: State
+  export let date: string
+  export let now: number
+  export let update: (key: string, day: Day, ask?: boolean) => void
+  export let templates: (list: Template[]) => boolean
+  export let notify: (msg: string) => void
+  let menu = '',
+    title = '',
+    kind: Kind = 'check',
+    repeat = false,
+    goal = 1
+  let folded: Record<string, boolean> = {}
+  let units: 'minutes' | 'hours' = 'minutes'
+  $: logs = entries(state, date)
+  $: recurring = state.templates.filter((t) => active(t, date))
+  const day = () => state.days[date] ?? emptyDay()
+  function write(l: Log, ask = false) {
+    const d = day()
+    update(date, { ...d, logs: [...d.logs.filter((x) => x.id !== l.id), l] }, ask)
+  }
+  function setValue(l: Log, i: number, v: number) {
+    const next = structuredClone(l)
+    next.values[i] = int(v)
+    write(next)
+  }
+  function setGoal(l: Log, i: number, v: number) {
+    const next = structuredClone(l)
+    next.goals[i] = int(v, 1)
+    next.target = total(next.goals)
+    write(next)
+  }
+  function target(l: Log, v: number) {
+    const value = int(v, Math.max(l.goals.length, 1), 100000000)
+    write({ ...l, target: value, goals: l.goals.length ? split(value, l.goals.length) : [] })
+  }
+  function timing(l: Log, i: number, action: 'toggle' | 'reset' | 'configure', duration?: number) {
+    const next = structuredClone(l)
+    changeTimer(next, i, action, Date.now(), duration)
+    write(next, action === 'toggle' && !!next.timers[i].deadline)
+  }
+  function move(index: number, delta: number) {
+    const ordered = [...logs],
+      other = index + delta
+    if (other < 0 || other >= ordered.length) return
+    ;[ordered[index], ordered[other]] = [ordered[other], ordered[index]]
+    update(date, {
+      ...day(),
+      logs: [
+        ...day().logs.filter((l) => l.hidden),
+        ...ordered.map((l, position) => ({ ...l, position })),
+      ],
+    })
+  }
+  function remove(l: Log) {
+    if (!confirm('Remove this habit from this date? Other days are not affected.')) return
+    write({
+      ...l,
+      hidden: true,
+      timers: l.timers.map((t) => ({ ...t, deadline: 0, remaining: null, credited: 0 })),
+    })
+    menu = ''
+  }
+  function duplicate(l: Log) {
+    if (logs.length >= 24) {
+      notify('Daily limit: 24 habits.')
+      return
+    }
+    const copy = makeLog(
+      { ...l, title: (l.title + ' copy').slice(0, 180), id: uid(), position: logs.length },
+      true,
+    )
+    copy.goals = [...l.goals]
+    write(copy)
+    menu = ''
+  }
+  function add() {
+    if (!title.trim()) return
+    if (logs.length >= 24) {
+      notify('Daily limit: 24 habits.')
+      return
+    }
+    const h = {
+      id: uid(),
+      title: title.trim(),
+      kind,
+      target: kind === 'check' ? 1 : int(goal, 1),
+      position: Math.max(-1, ...logs.map((l) => l.position)) + 1,
+    }
+    if (repeat) {
+      if (!templates([...state.templates, { ...h, start: date, stop: null }])) return
+    } else write(makeLog(h, true))
+    title = ''
+    goal = 1
+  }
+  function revise(t: Template, patch: Partial<Pick<Template, 'title' | 'target'>> | null) {
+    if (!patch && !confirm('Stop repeating from this date? Existing logged dates will be kept.'))
+      return
+    templates(versioned(state.templates, t.id, date, patch))
+  }
+</script>
+
+<div class="editor">
+  {#each logs as l, index (l.id)}
+    {@const p = fraction(l)}
+    {@const study = l.kind === 'study'}
+    {@const amount = study ? minutes(actual(l)) : actual(l)}
+    {@const aim = study ? minutes(l.target) : l.target}
+    <section class="panel habit" data-kind={l.kind}>
+      <div class="row">
+        {#if l.kind === 'check'}
+          <input
+            type="checkbox"
+            aria-label="Complete {l.title}"
+            checked={l.actual >= 1}
+            on:change={(e) => write({ ...l, actual: +e.currentTarget.checked })}
+          />
+        {/if}
+        <button
+          class="plain heading grow"
+          aria-expanded={!folded[l.id]}
+          on:click={() => (folded[l.id] = !folded[l.id])}
+        >
+          <span>{l.title}</span><ChevronDown size={15} />
+        </button>
+        <span class="percent" class:good={p >= 0.5}>
+          {#if p === 1}<Check size={14} />{/if}{percent(p)}
+        </span>
+        <button
+          class="plain icon"
+          aria-label="Settings for {l.title}"
+          on:click={() => (menu = menu === l.id ? '' : l.id)}
+        >
+          <MoreHorizontal size={19} />
+        </button>
+      </div>
+      {#if l.kind !== 'check'}<small>
+          {amount} / {aim}
+          {study || l.kind === 'duration'
+            ? 'min'
+            : l.kind === 'prayer'
+              ? 'prayers'
+              : l.goals.length
+                ? 'reps'
+                : ''}
+        </small>{/if}
+      <div class="bar"><i class:good={p >= 0.5} style:width={`${p * 100}%`}></i></div>
+      {#if menu === l.id}
+        <div class="edit-settings">
+          <label>
+            Title for this day <input
+              type="text"
+              maxlength="180"
+              value={l.title}
+              on:change={(e) => write({ ...l, title: e.currentTarget.value.trim() || l.title })}
+            />
+          </label>
+          {#if !['prayer', 'check'].includes(l.kind)}
+            <label>
+              Daily target {study || l.kind === 'duration' ? '(minutes)' : ''}
+              <input
+                type="number"
+                min={l.goals.length || 1}
+                value={aim}
+                on:change={(e) => target(l, e.currentTarget.valueAsNumber * (study ? 60 : 1))}
+              />
+            </label>
+          {/if}
+          <div class="row spread">
+            <button aria-label="Move up" disabled={!index} on:click={() => move(index, -1)}>
+              <ArrowUp size={17} />
+            </button>
+            <button
+              aria-label="Move down"
+              disabled={index === logs.length - 1}
+              on:click={() => move(index, 1)}
+            >
+              <ArrowDown size={17} />
+            </button>
+            <button aria-label="Duplicate for today" on:click={() => duplicate(l)}>
+              <Copy size={17} />
+            </button>
+            <button class="danger" aria-label="Remove from this date" on:click={() => remove(l)}>
+              <Trash2 size={17} />
+            </button>
+          </div>
+        </div>
+      {/if}
+      {#if !folded[l.id]}
+        {#if l.kind === 'prayer'}
+          <div class="prayers">
+            {#each ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'] as name, i}
+              <label class:checked={!!l.values[i]}>
+                <input
+                  type="checkbox"
+                  checked={!!l.values[i]}
+                  on:change={(e) => setValue(l, i, +e.currentTarget.checked)}
+                />{name}
+              </label>
+            {/each}
+          </div>
+        {:else if l.kind === 'push' || l.kind === 'squat'}
+          {#each l.values as value, i}
+            {@const name = l.kind === 'push' ? `Set ${i + 1}` : ['Morning', 'Noon', 'Afternoon'][i]}
+            {@const ratio = Math.min(1, value / l.goals[i])}
+            <div class="exercise">
+              <div class="row">
+                <input
+                  type="checkbox"
+                  aria-label="Complete {name}"
+                  checked={ratio === 1}
+                  on:change={(e) => setValue(l, i, e.currentTarget.checked ? l.goals[i] : 0)}
+                />
+                <strong class="grow">{name}</strong>
+                <input
+                  class="number"
+                  type="number"
+                  min="0"
+                  inputmode="numeric"
+                  aria-label="{name} repetitions"
+                  {value}
+                  on:change={(e) => setValue(l, i, e.currentTarget.valueAsNumber)}
+                />
+                <span class="muted">/</span>
+                <input
+                  class="number"
+                  type="number"
+                  min="1"
+                  inputmode="numeric"
+                  aria-label="{name} target"
+                  value={l.goals[i]}
+                  on:change={(e) => setGoal(l, i, e.currentTarget.valueAsNumber)}
+                />
+              </div>
+              {#if l.kind === 'push'}
+                <Timer
+                  {now}
+                  value={l.timers[i]}
+                  label={name}
+                  change={(a, m) => timing(l, i, a, m)}
+                />
+              {:else}
+                <div class="bar">
+                  <i class:good={ratio >= 0.5} style:width={`${ratio * 100}%`}></i>
+                </div>
+              {/if}
+            </div>
+          {/each}
+        {:else if study}
+          <Timer
+            {now}
+            value={l.timers[0]}
+            label="study"
+            study
+            change={(a, m) => timing(l, 0, a, m)}
+          />
+          <div class="row">
+            <label class="grow">
+              Time logged<input
+                type="number"
+                step="any"
+                min="0"
+                value={units === 'hours' ? +(l.actual / 3600).toFixed(3) : minutes(l.actual)}
+                on:change={(e) =>
+                  write({
+                    ...l,
+                    actual: int(
+                      Math.round(e.currentTarget.valueAsNumber * (units === 'hours' ? 3600 : 60)),
+                      0,
+                      1000000000,
+                    ),
+                  })}
+              />
+            </label>
+            <label>
+              Units<select bind:value={units}>
+                <option value="minutes">Minutes</option><option value="hours">Hours</option>
+              </select>
+            </label>
+          </div>
+          <small>
+            {l.sessions.length} timed segments · {clock(
+              total(l.sessions.map((s) => s.seconds)) * 1000,
+            )} timed
+          </small>
+        {:else if l.kind !== 'check'}
+          <label>
+            Completed {l.kind === 'duration' ? 'minutes' : 'amount'}<input
+              type="number"
+              min="0"
+              value={l.actual}
+              on:change={(e) => write({ ...l, actual: int(e.currentTarget.valueAsNumber) })}
+            />
+          </label>
+        {/if}
+      {/if}
+    </section>
+  {/each}
+  <section class="panel">
+    <div class="row spread">
+      <h3>Add a habit</h3>
+      <small>{logs.length} / 24</small>
+    </div>
+    <form on:submit|preventDefault={add}>
+      <input
+        aria-label="New habit title"
+        placeholder="What do you want to track?"
+        maxlength="180"
+        required
+        bind:value={title}
+      />
+      <div class="row">
+        <select class="grow" aria-label="Habit type" bind:value={kind}>
+          <option value="check">Checkbox</option><option value="number">Number</option><option
+            value="duration"
+          >
+            Duration (min)
+          </option>
+        </select>
+        {#if kind !== 'check'}<label>
+            Target <input type="number" min="1" class="number" bind:value={goal} />
+          </label>{/if}
+      </div>
+      <div class="row spread">
+        <label class="row">
+          <input type="checkbox" bind:checked={repeat} /> Repeat daily
+        </label><button
+          class="primary"
+          disabled={logs.length >= 24 || (repeat && recurring.length >= 20)}
+        >
+          <Plus size={17} /> Add
+        </button>
+      </div>
+    </form>
+    <details>
+      <summary>Recurring habits · {recurring.length} / 20</summary>
+      <p class="hint">
+        Changes apply from this date until the next scheduled revision. Saved daily overrides stay
+        intact.
+      </p>
+      {#each recurring as t (t.id)}
+        <div class="row recurring">
+          <input
+            class="grow"
+            type="text"
+            aria-label="Recurring title {t.title}"
+            maxlength="180"
+            value={t.title}
+            on:change={(e) => revise(t, { title: e.currentTarget.value.trim() || t.title })}
+          />
+          {#if !['prayer', 'check'].includes(t.kind)}
+            <input
+              class="number"
+              type="number"
+              min={t.kind === 'push' ? 5 : t.kind === 'squat' ? 3 : 1}
+              aria-label="Recurring target {t.title}"
+              value={t.kind === 'study' ? minutes(t.target) : t.target}
+              on:change={(e) =>
+                revise(t, {
+                  target:
+                    int(
+                      e.currentTarget.valueAsNumber,
+                      t.kind === 'push' ? 5 : t.kind === 'squat' ? 3 : 1,
+                    ) * (t.kind === 'study' ? 60 : 1),
+                })}
+            />
+          {/if}
+          <button
+            class="plain icon danger"
+            aria-label="Stop repeating {t.title}"
+            on:click={() => revise(t, null)}
+          >
+            <Trash2 size={16} />
+          </button>
+        </div>
+      {/each}
+    </details>
+  </section>
+  <section class="panel">
+    <h3>Daily notes</h3>
+    <textarea
+      rows="6"
+      aria-label="Daily notes"
+      placeholder="A few thoughts about your day…"
+      value={state.days[date]?.notes ?? ''}
+      on:input={(e) => update(date, { ...day(), notes: e.currentTarget.value })}></textarea>
+    <small>Saved automatically for {date}</small>
+  </section>
+</div>
