@@ -22,12 +22,14 @@ npm.cmd test
 cargo test --manifest-path src-tauri/Cargo.toml
 cargo build --manifest-path src-tauri/Cargo.toml --example test_bridge
 node tests/mobile.cjs
-npm.cmd run tauri -- android build --ci --debug --apk --target aarch64
+.\build-android.ps1
 ```
 
 The project already contains the initialized Android host with native Kotlin code. Do **not** reinitialize it. First builds need access to registry, Gradle and Android package downloads. The installed application uses local bundled assets. The browser test starts a temporary loopback-only Vite test server and pipes commands into Rust's test executable; no such server ships in the app. It expects Google Chrome installed. The original standalone HTML is in `frontend/` and is not part of the bundle.
 
-For emulators use `--target x86_64`. For production distribution sign a release with your own backed-up key. The default debug keystore is local to the build machine and is not in the source archive. No Google Play publishing is performed.
+`build-android.ps1` builds ARM64, checks package name, signature, absence of the network permission and ZIP alignment, then copies the result to `output/Tasundi365.apk` and generates a checksum. Run `.\package-source.ps1` for a separate source archive.
+
+For emulators use `npm.cmd run tauri -- android build --ci --debug --apk --target x86_64`. For production distribution sign a release with your own backed-up key. The default debug keystore is local to the build machine and is not in the source archive. No Google Play publishing is performed.
 
 ## Device checks
 
