@@ -16,7 +16,7 @@ const adb = (...args) =>
     { encoding: 'utf8', timeout: 90000 },
   ).trim()
 const shell = (...args) => adb('shell', ...args)
-assert.equal(adb('emu', 'avd', 'name').split(/\r?\n/)[0], 'Tasundi365_QA')
+assert.equal(adb('emu', 'avd', 'name').split(/\r?\n/)[0].trim(), 'Tasundi365_QA')
 const port = 'tcp:9426'
 async function connect() {
   shell('am', 'start', '-W', '-n', `${pkg}/.MainActivity`)

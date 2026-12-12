@@ -9,4 +9,4 @@
 7. Analytics — weekly, monthly, yearly, streaks, per-habit consistency and heatmap implemented. Totals exclude future days; logged progress capped only for scoring.
 8. UI — responsive seven-card layout, anchored calendar, AMOLED/light modes, Android safe areas and SAF document picker implemented; visual verification in progress.
 9. Integration tests — 3 Rust integration tests, 7 frontend unit tests, Svelte check and production bundle passed. Playwright connected to real Rust SQLite over a test-only pipe; exercised offline edits, midnight, simulated pinch and reload on 4 viewport sizes. Fixed strict selector collision between Noon/Afternoon. Device validation pending.
-10. APK — pending
+10. APK — ARM64 debug APK built, signature and alignment verified, published as [v1.0.0](https://github.com/thkrafin/tasundi365/releases/tag/v1.0.0). GitHub SHA-256 matches the local output. Separate x86_64 build compiled; emulator lifecycle test stopped before installation.

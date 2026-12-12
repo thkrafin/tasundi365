@@ -14,4 +14,6 @@ Screenshots: `tests/week.png`, `tests/dark.png`, `tests/daily.png`. Browser cloc
 
 ## Android
 
-See the build verification below. Physical phone testing is separate from browser testing. No user phone was connected at initial inspection. Battery restrictions, Doze, notification policy, document providers and vendor-specific keyboard behavior vary by device.
+ARM64 debug build passed APK v2 signature verification, ZIP alignment and package checks. `com.tasundi.habit365` targets SDK 37, minimum SDK 24, without INTERNET permission. GitHub's published APK SHA-256 matches `output/Tasundi365.apk`: `3b972adae3bdc0e10e04fceb418ed54757388ee98f5261927143cda7bbb34a6d`.
+
+Separate x86_64 build compiled. The emulator smoke test stopped before installation on a Windows carriage-return mismatch in the AVD name. The comparison was fixed but not rerun. Android lifecycle, notification delivery, native document picker and physical phone behavior remain unverified.
