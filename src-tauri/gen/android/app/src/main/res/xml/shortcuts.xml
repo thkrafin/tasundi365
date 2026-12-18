@@ -1,0 +1,11 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+ <shortcut android:shortcutId="scan" android:shortcutShortLabel="@string/scan_title">
+  <intent android:action="android.intent.action.VIEW" android:targetPackage="com.tasundi.habit365" android:targetClass="com.tasundi.habit365.MainActivity"><extra android:name="quick" android:value="scan"/></intent>
+ </shortcut>
+ <shortcut android:shortcutId="diary" android:shortcutShortLabel="@string/diary_title">
+  <intent android:action="android.intent.action.VIEW" android:targetPackage="com.tasundi.habit365" android:targetClass="com.tasundi.habit365.MainActivity"><extra android:name="quick" android:value="write"/></intent>
+ </shortcut>
+ <shortcut android:shortcutId="run" android:shortcutShortLabel="@string/run_title">
+  <intent android:action="android.intent.action.VIEW" android:targetPackage="com.tasundi.habit365" android:targetClass="com.tasundi.habit365.MainActivity"><extra android:name="quick" android:value="run"/></intent>
+ </shortcut>
+</shortcuts>

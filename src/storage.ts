@@ -4,6 +4,19 @@ import { alarms, type State } from './model'
 declare global {
   interface Window {
     TasundiDevice?: {
+      awake: (on: boolean) => void
+      media: (type: string) => void
+      ocr: (image: string) => void
+      protect: (on: boolean) => void
+      biometric: () => void
+      saveFile: (name: string, mime: string, data: string) => void
+      vibrate: () => void
+      widget: (text: string) => void
+      reminders: (text: string) => void
+      shortcut: () => string
+      readSteps: () => void
+      runPrefs: (auto: boolean, outline: boolean, voice: boolean) => void
+      restoreRuns: (data: string) => void
       runState: () => string
       runAction: (action: string, assisted: boolean) => void
       schedule: (data: string, ask: boolean) => void

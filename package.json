@@ -1,6 +1,6 @@
 {
   "name": "tasundi365",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,6 +12,10 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
+    "dompurify": "^3.5.1",
+    "fflate": "^0.8.4",
+    "idb-keyval": "^6.3.0",
+    "jspdf": "^4.2.1",
     "lucide-svelte": "^0.468.0",
     "svelte": "^5"
   },

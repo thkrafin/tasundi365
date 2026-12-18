@@ -1,0 +1,9 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:background="#103D34" android:orientation="vertical" android:padding="10dp" android:layout_width="match_parent" android:layout_height="match_parent">
+ <TextView android:id="@+id/summary" android:text="Tasundi 365" android:textColor="#D3FA73" android:textSize="16sp" android:gravity="center" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"/>
+ <LinearLayout android:layout_width="match_parent" android:layout_height="48dp">
+  <Button android:id="@+id/tasks" android:text="Tasks" android:textAllCaps="false" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"/>
+  <Button android:id="@+id/scan" android:text="Scan" android:textAllCaps="false" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"/>
+  <Button android:id="@+id/note" android:text="Diary" android:textAllCaps="false" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"/>
+  <Button android:id="@+id/run" android:text="Run" android:textAllCaps="false" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"/>
+ </LinearLayout>
+</LinearLayout>
