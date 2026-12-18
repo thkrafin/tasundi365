@@ -5,16 +5,21 @@
     'Segoe UI',
     sans-serif;
   color-scheme: light;
-  --bg: #f5f6f1;
+  --bg: #f5f8f6;
   --card: #fff;
   --ink: #1b2b23;
   --muted: #68756c;
   --line: #dfe6df;
-  --green: #176846;
-  --soft: #e2f1e7;
-  --fill: #269964;
+  --green: #006649;
+  --soft: #d9f8e9;
+  --fill: #0fa576;
   --amber: #bf8332;
-  --hero: #16583f;
+  --hero: #005b48;
+  --glow: #128663;
+  --lime: #d3fa73;
+  --coral: #ff755f;
+  --sky: #4ab9f5;
+  --iris: #a58af9;
   --red: #a4342e;
   --nav: 70px;
   --top: env(safe-area-inset-top, 0px);
@@ -23,15 +28,18 @@
 :root.dark {
   color-scheme: dark;
   --bg: #000;
-  --card: #101412;
+  --card: #121417;
   --ink: #f1f5ef;
   --muted: #a1b1a7;
   --line: #25322b;
-  --soft: #122e22;
-  --green: #82ddb0;
-  --fill: #4ec885;
+  --soft: #1c302a;
+  --green: #c2f974;
+  --fill: #b4f95c;
+  --glow: #12444d;
+  --sky: #61e9fa;
+  --iris: #b39aff;
   --amber: #edb862;
-  --hero: #103c2c;
+  --hero: #10322d;
   --red: #ff9f97;
 }
 * {
@@ -173,6 +181,7 @@ header {
   font-weight: 600;
 }
 .mark {
+  object-fit: contain;
   display: grid;
   place-items: center;
   border-radius: 9px;
@@ -232,7 +241,7 @@ header {
 .hero {
   width: 100%;
   border: 0;
-  background: var(--hero);
+  background: radial-gradient(circle at 94% 120%,var(--glow),transparent 63%),var(--hero);
   color: #fff;
   display: flex;
   align-items: center;
@@ -268,6 +277,19 @@ header {
   align-items: center;
   gap: 5px;
 }
+.hero-right span:last-child {
+  color: var(--lime);
+  font-weight: 700;
+}
+.panel.habit[data-kind] {
+  border-inline-start: 4px solid var(--accent, var(--fill));
+}
+.panel.habit[data-kind='push'] { --accent: var(--coral) }
+.panel.habit[data-kind='study'] { --accent: var(--sky) }
+.panel.habit[data-kind='prayer'] { --accent: var(--iris) }
+.panel.habit[data-kind='squat'] { --accent: #ffb445 }
+.panel.habit[data-kind='duration'] { --accent: #1cd4b8 }
+.panel.habit input[type=checkbox] { accent-color: var(--accent, var(--fill)) }
 .week {
   display: grid;
   gap: 6px;

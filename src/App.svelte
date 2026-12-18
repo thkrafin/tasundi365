@@ -14,10 +14,10 @@
     Upload,
     RotateCcw,
     X,
-    Check,
     ChartNoAxesColumn,
   } from 'lucide-svelte'
   import Editor from './Editor.svelte'
+  import crow from './white-crow.png'
   import {
     alarms,
     analytics,
@@ -64,10 +64,13 @@
   $: currentScore = score(state, selected)
   $: ordinal = months.flat().indexOf(selected) + 1
   $: pending = alarms(state)
-  $: document.documentElement.classList.toggle('dark', state.theme === 'dark')
+  let adaptive = localStorage.getItem('365.adaptive') !== 'off'
+  $: hour = new Date(now).getHours()
+  $: dark = adaptive ? hour < 6 || hour >= 18 : state.theme === 'dark'
+  $: document.documentElement.classList.toggle('dark', dark)
   $: document
     .querySelector('meta[name=theme-color]')
-    ?.setAttribute('content', state.theme === 'dark' ? '#000000' : '#f5f6f1')
+    ?.setAttribute('content', dark ? '#000000' : '#f5f8f6')
   function notify(value: string) {
     message = value
     clearTimeout(noticeTimer)
@@ -122,7 +125,9 @@
     return true
   }
   function theme() {
-    state.theme = state.theme === 'dark' ? 'light' : 'dark'
+    state.theme = dark ? 'light' : 'dark'
+    adaptive = false
+    localStorage.setItem('365.adaptive', 'off')
     save({ op: 'theme', theme: state.theme })
   }
   function navigate(index: number, key = selected) {
@@ -244,12 +249,12 @@
 <div class="app">
   <header class="row spread">
     <div class="brand">
-      <span class="mark"><Check size={18} strokeWidth={3} /></span>Tasundi <b>365</b>
+      <img class="mark" src={crow} alt="" />Tasundi <b>365</b>
     </div>
     <div class="row tools">
       <button class="today" on:click={() => navigate(1, today())}>Today</button>
       <button class="plain icon" aria-label="Toggle theme" on:click={theme}>
-        {#if state.theme === 'light'}<Moon size={19} />{:else}<Sun size={19} />{/if}
+        {#if dark}<Sun size={19} />{:else}<Moon size={19} />{/if}
       </button>
       <button class="plain icon" aria-label="Settings" on:click={() => preferences.showModal()}>
         <Settings2 size={20} />
@@ -436,8 +441,12 @@
   >
     <ChartNoAxesColumn size={18} /> Progress & streaks
   </button>
+  <button class="wide" class:active={adaptive} aria-pressed={adaptive} on:click={() => {
+    adaptive = true
+    localStorage.setItem('365.adaptive', 'on')
+  }}>Adaptive Fusion · Mint 6 AM / Midnight 6 PM</button>
   <button class="wide" on:click={theme}>
-    {state.theme === 'dark' ? 'Use light mode' : 'Use AMOLED dark mode'}
+    {dark ? 'Use light mode' : 'Use AMOLED dark mode'}
   </button>
   <h3>Offline backup</h3>
   <button class="wide" on:click={() => files('backup')}><Download size={17} /> Export JSON</button>

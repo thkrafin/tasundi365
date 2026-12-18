@@ -64,6 +64,9 @@ async function run() {
       assert.ok(size[0] <= width && size[1] <= size[2], `layout ${width}x${height}: ${size}`)
     }
     await page.setViewportSize({ width: 390, height: 844 })
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('dark')), true)
+    await page.clock.fastForward(6 * 3600000)
+    await page.waitForFunction(() => !document.documentElement.classList.contains('dark'))
     await page.screenshot({ path: 'tests/week.png' })
     await btn('Toggle theme').click()
     assert.equal(
