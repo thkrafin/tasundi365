@@ -15,8 +15,14 @@
     RotateCcw,
     X,
     ChartNoAxesColumn,
+    House,
+    Footprints,
   } from 'lucide-svelte'
   import Editor from './Editor.svelte'
+  import Dashboard from './Dashboard.svelte'
+  import Fitness from './Fitness.svelte'
+  import Insights from './Insights.svelte'
+  import { prefs, refresh, runs } from './fitness'
   import crow from './white-crow.png'
   import {
     alarms,
@@ -46,7 +52,7 @@
   let state: State = { version: 1, theme: 'light', templates: [], days: {} }
   let selected = today(),
     localDay = selected,
-    view = 1,
+    view = -1,
     ready = false,
     now = Date.now(),
     message = '',
@@ -68,6 +74,7 @@
   $: hour = new Date(now).getHours()
   $: dark = adaptive ? hour < 6 || hour >= 18 : state.theme === 'dark'
   $: document.documentElement.classList.toggle('dark', dark)
+  $: document.documentElement.classList.toggle('still', !$prefs.motion)
   $: document
     .querySelector('meta[name=theme-color]')
     ?.setAttribute('content', dark ? '#000000' : '#f5f8f6')
@@ -131,10 +138,37 @@
     save({ op: 'theme', theme: state.theme })
   }
   function navigate(index: number, key = selected) {
+    if (index < 0) { key = today(); refresh() }
     if (key < '0002-01-01' || key > '9998-12-31') return
     view = index
     selected = key
     window.scrollTo(0, 0)
+  }
+  function swipe(node: HTMLElement) {
+    let start: Touch | undefined
+    function begin(e: TouchEvent) {
+      start = e.touches.length === 1 && (view === -1 || view === 1) &&
+        !(e.target as Element).closest('input,select,dialog,textarea') ? e.touches[0] : undefined
+    }
+    function end(e: TouchEvent) {
+      const first = start
+      start = undefined
+      if (!first || e.touches.length || !e.changedTouches.length) return
+      const dx = e.changedTouches[0].clientX - first.clientX
+      const dy = e.changedTouches[0].clientY - first.clientY
+      if (Math.abs(dx) < 60 || Math.abs(dx) < 1.6 * Math.abs(dy)) return
+      if (view === -1 && dx < 0) navigate(1)
+      else if (view === 1 && dx > 0) navigate(-1)
+    }
+    const cancel = () => { start = undefined }
+    node.addEventListener('touchstart', begin, { passive: true })
+    node.addEventListener('touchend', end, { passive: true })
+    node.addEventListener('touchcancel', cancel)
+    return { destroy() {
+      node.removeEventListener('touchstart', begin)
+      node.removeEventListener('touchend', end)
+      node.removeEventListener('touchcancel', cancel)
+    }}
   }
   function step(n: number) {
     navigate(
@@ -230,6 +264,8 @@
   onMount(() => {
     void boot()
     const timer = window.setInterval(tick, 300)
+    const tracker = window.setInterval(()=>{if(!document.hidden && (view===-2 || $runs.live)) refresh()}, 1000)
+    window.addEventListener('focus',refresh)
     const imported = (e: Event) => void files('restore', (e as CustomEvent<string>).detail)
     const info = (e: Event) => notify((e as CustomEvent<string>).detail)
     document.addEventListener('visibilitychange', tick)
@@ -238,6 +274,8 @@
     window.addEventListener('tasundi-info', info)
     return () => {
       clearInterval(timer)
+      clearInterval(tracker)
+      window.removeEventListener('focus',refresh)
       document.removeEventListener('visibilitychange', tick)
       window.removeEventListener('focus', tick)
       window.removeEventListener('tasundi-import', imported)
@@ -266,7 +304,12 @@
     </div>{/if}
   {#if !ready}<p class="hint">Opening your calendar…</p>
   {:else}
-    <main use:pinch={(r) => navigate(pinchIndex(view, r))}>
+    <main use:swipe use:pinch={(r) => { if (view >= 0) navigate(pinchIndex(view, r)) }}>
+      {#if view === -2}
+        <Fitness date={localDay} {now} {navigate} {notify} />
+      {:else if view === -1}
+        <Dashboard {state} date={localDay} {hour} streak={summary.current} {navigate} analytics={() => stats.showModal()} />
+      {:else}
       <div class="toolbar row spread">
         <button class="plain icon" aria-label="Previous" on:click={() => step(-1)}>
           <ChevronLeft size={21} />
@@ -405,9 +448,18 @@
           {/if}
         </div>
       {/key}
+      {/if}
     </main>
     <nav>
+      <button class:active={view === -1} aria-current={view === -1 ? 'page' : undefined} on:click={() => navigate(-1)}>
+        <House size={19} />Home
+      </button>
       {#each views as label, i}
+        {#if i===1}
+          <button class:active={view===-2} aria-current={view===-2?'page':undefined} on:click={()=>navigate(-2)}>
+            <Footprints size={19}/>{$runs.live?'Live':'Run'}
+          </button>
+        {/if}
         <button
           class:active={i === view}
           aria-current={i === view ? 'page' : undefined}
@@ -448,7 +500,13 @@
   <button class="wide" on:click={theme}>
     {dark ? 'Use light mode' : 'Use AMOLED dark mode'}
   </button>
-  <h3>Offline backup</h3>
+  <h3>Personalize</h3>
+  <label class="row spread">Greeting name<input maxlength="24" bind:value={$prefs.name} /></label>
+  <label class="row spread">Animations<input type="checkbox" bind:checked={$prefs.motion}/></label>
+  <label class="row spread">Daily run · m<input class="number" type="number" min="1" value={$prefs.meters} on:change={e=>$prefs.meters=Math.max(1,Math.round(e.currentTarget.valueAsNumber||3000))}/></label>
+  <label class="row spread">Exercise · min<input class="number" type="number" min="1" value={$prefs.minutes} on:change={e=>$prefs.minutes=Math.max(1,Math.round(e.currentTarget.valueAsNumber||30))}/></label>
+  <h3>Offline habit backup</h3>
+  <p class="hint">Run history, fitness logs and personal settings stay on this device, outside the habit backup.</p>
   <button class="wide" on:click={() => files('backup')}><Download size={17} /> Export JSON</button>
   <button
     class="wide"
@@ -497,6 +555,7 @@
       </strong>
     </div>
   {/each}
+  <Insights {state} date={localDay} longest={summary.longest}/>
   <p class="hint">
     Days at 100% count toward streaks. Today can still be in progress. Unrecorded days count as
     zero.

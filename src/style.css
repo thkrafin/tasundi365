@@ -414,6 +414,7 @@ nav {
   z-index: 5;
 }
 nav button {
+  min-width:0;
   flex: 1;
   flex-direction: column;
   color: var(--muted);
@@ -423,6 +424,21 @@ nav button {
   border: none;
   padding: 6px 0;
 }
+.kind-icon{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:10px;background:color-mix(in srgb,var(--accent,var(--fill)) 23%,var(--card))}
+.panel.habit .bar i{background:var(--accent,var(--fill))}
+.panel.habit.achieved .percent,.habit .exercise.finished{background:var(--soft);color:var(--green);border-radius:12px}
+.reps{display:flex;align-items:center;gap:6px;margin:6px 0}
+.reps button{min-width:45px;min-height:40px;border-radius:14px}
+.reps small{margin-left:auto}
+dialog label.row{margin:10px 0}
+dialog label.row input:not([type=checkbox]){max-width:48%}
+@keyframes celebrate{50%{transform:scale(1.12) rotate(-4deg)}}
+@media(prefers-reduced-motion:no-preference){
+  .achieved .percent,.won{animation:celebrate .4s ease-out}
+  .bar i,.habit-preview i{transition:width .3s ease}
+}
+.still *, .still *::before,.still *::after{animation:none!important;transition:none!important}
+@media(max-width:350px){nav button{font-size:10px}.kind-icon{display:none}}
 .panel,
 dialog,
 .summary {

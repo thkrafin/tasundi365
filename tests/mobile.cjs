@@ -42,6 +42,26 @@ async function run() {
     await page.exposeFunction('testDatabase', db)
     await page.clock.install({ time: new Date('2024-02-28T23:59:00+06:00') })
     await page.goto('http://127.0.0.1:5192')
+    const swipe = (dx, dy = 0) =>
+      page.evaluate(
+        ([dx, dy]) => {
+          const main = document.querySelector('main')
+          const touch = (x, y) => new Touch({ identifier: 1, target: main, clientX: x, clientY: y })
+          main.dispatchEvent(new TouchEvent('touchstart', { touches: [touch(160, 100)] }))
+          main.dispatchEvent(
+            new TouchEvent('touchend', {
+              touches: [],
+              changedTouches: [touch(160 + dx, 100 + dy)],
+            }),
+          )
+        },
+        [dx, dy],
+      )
+    await page.waitForSelector('.dashboard')
+    assert.equal(await page.locator('.dial circle').count(), 3)
+    await swipe(-100, 180)
+    assert(await page.isVisible('.dashboard'))
+    await swipe(-105)
     await page.waitForSelector('.daycard')
     await page.context().setOffline(true)
     const center = () => page.locator('.daycard.selected').getAttribute('data-date')
@@ -64,16 +84,58 @@ async function run() {
       assert.ok(size[0] <= width && size[1] <= size[2], `layout ${width}x${height}: ${size}`)
     }
     await page.setViewportSize({ width: 390, height: 844 })
-    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('dark')), true)
+    assert.equal(
+      await page.evaluate(() => document.documentElement.classList.contains('dark')),
+      true,
+    )
     await page.clock.fastForward(6 * 3600000)
     await page.waitForFunction(() => !document.documentElement.classList.contains('dark'))
     await page.screenshot({ path: 'tests/week.png' })
+    await swipe(105)
+    await page.waitForSelector('.dashboard')
+    await page.screenshot({ path: 'tests/rings.png' })
+    await btn('Run').click()
+    await page.screenshot({ path: 'tests/fitness.png' })
+    await btn('BMI').click()
+    await page.getByLabel('Height (cm)').fill('175')
+    await page.getByLabel('Weight (kg)').fill('70')
+    assert.match(await page.locator('output').innerText(), /22\.9/)
+    await btn("Save today's weight").click()
+    await btn('Imperial').click()
+    await page.getByLabel('Feet').fill('5')
+    await page.getByLabel('Inches').fill('10')
+    await page.getByLabel('Weight (lb)').fill('180')
+    assert.match(await page.locator('output').innerText(), /25\.8/)
+    await page.getByLabel('Inches').fill('12')
+    assert.equal(await page.locator('output').count(), 0)
+    await btn('Workout').click()
+    await btn('Start workout').click()
+    await page.clock.fastForward(65000)
+    await btn('Pause workout').click()
+    await btn('Log 1 full minutes').click()
+    await btn('+30 min').click()
+    await btn('Home').click()
+    assert.match(await page.locator('.rings').innerText(), /31 min/)
+    await btn('View streak and analytics').click()
+    assert.match(await page.locator('dialog[open]').innerText(), /31 min this week/)
+    await btn('Close analytics').click()
+    await page.setViewportSize({ width: 320, height: 640 })
+    for (const name of ['Home', 'Run', 'Workout', 'BMI']) {
+      await (name === 'Run' ? page.locator('nav').getByText('Run') : btn(name)).click()
+      assert.ok(await page.evaluate(() => document.body.scrollWidth <= 320), name)
+    }
+    assert.match(await page.locator('.fitness').innerText(), /70.0 kg/)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await btn('Weekly').click()
     await btn('Toggle theme').click()
     assert.equal(
       await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
       'rgb(0, 0, 0)',
     )
     await page.screenshot({ path: 'tests/dark.png' })
+    await btn('Home').click()
+    await page.screenshot({ path: 'tests/rings-dark.png' })
+    await btn('Weekly').click()
     const gesture = async (ratio) =>
       page.evaluate((ratio) => {
         const main = document.querySelector('main')
@@ -116,6 +178,7 @@ async function run() {
     )
     await page.context().setOffline(false)
     await page.reload()
+    await btn('Weekly').click()
     await page.waitForSelector('.daycard')
     assert.equal(await center(), '2024-02-29')
     await page.getByLabel('Go to date').fill('2024-12-31')

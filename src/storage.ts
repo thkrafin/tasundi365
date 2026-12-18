@@ -4,6 +4,8 @@ import { alarms, type State } from './model'
 declare global {
   interface Window {
     TasundiDevice?: {
+      runState: () => string
+      runAction: (action: string, assisted: boolean) => void
       schedule: (data: string, ask: boolean) => void
       exportJson: (data: string) => void
       importJson: () => void

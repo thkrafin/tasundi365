@@ -8,6 +8,7 @@
     MoreHorizontal,
     ChevronDown,
     Check,
+    Dumbbell, BookOpen, Moon, Timer as Stopwatch, Hash,
   } from 'lucide-svelte'
   import Timer from './Timer.svelte'
   import {
@@ -139,7 +140,7 @@
     {@const study = l.kind === 'study'}
     {@const amount = study ? minutes(actual(l)) : actual(l)}
     {@const aim = study ? minutes(l.target) : l.target}
-    <section class="panel habit" data-kind={l.kind}>
+    <section class="panel habit" class:achieved={p===1} data-kind={l.kind}>
       <div class="row">
         {#if l.kind === 'check'}
           <input
@@ -154,6 +155,9 @@
           aria-expanded={!folded[l.id]}
           on:click={() => (folded[l.id] = !folded[l.id])}
         >
+          {#if l.kind!=='check'}
+            <span class="kind-icon"><svelte:component this={l.kind==='study'?BookOpen:l.kind==='prayer'?Moon:l.kind==='duration'?Stopwatch:l.kind==='number'?Hash:Dumbbell} size={17}/></span>
+          {/if}
           <span>{l.title}</span><ChevronDown size={15} />
         </button>
         <span class="percent" class:good={p >= 0.5}>
@@ -236,7 +240,7 @@
           {#each l.values as value, i}
             {@const name = l.kind === 'push' ? `Set ${i + 1}` : ['Morning', 'Noon', 'Afternoon'][i]}
             {@const ratio = Math.min(1, value / l.goals[i])}
-            <div class="exercise">
+            <div class="exercise" class:finished={ratio===1}>
               <div class="row">
                 <input
                   type="checkbox"
@@ -264,6 +268,12 @@
                   value={l.goals[i]}
                   on:change={(e) => setGoal(l, i, e.currentTarget.valueAsNumber)}
                 />
+              </div>
+              <div class="reps">
+                {#each [-1,1,5] as delta}
+                  <button disabled={value===0&&delta<0} aria-label="{name} {delta} reps" on:click={()=>setValue(l,i,value+delta)}>{delta>0?'+':''}{delta}</button>
+                {/each}
+                <small>{Math.max(0,l.goals[i]-value)||'✓'} {ratio===1?'Done':'left'}</small>
               </div>
               {#if l.kind === 'push'}
                 <Timer
