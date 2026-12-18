@@ -54,6 +54,42 @@ class MainActivity : TauriActivity() {
   }
 
   inner class Device {
+    @JavascriptInterface fun runState():String = RunService.snapshot(this@MainActivity)
+    @JavascriptInterface fun runAction(action:String, assisted:Boolean) {
+      runOnUiThread {
+        val activity=this@MainActivity
+        if(action=="settings"){
+          startActivity(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+          return@runOnUiThread
+        }
+        if(action=="permissions"){
+          startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:$packageName")))
+          return@runOnUiThread
+        }
+        if(action=="save"||action=="discard"){
+          RunService.finish(activity,action=="save")
+          return@runOnUiThread
+        }
+        if(action=="pause"){
+          stopService(Intent(activity,RunService::class.java))
+          return@runOnUiThread
+        }
+        if(action!="start"&&action!="resume")return@runOnUiThread
+        fun launch(){
+          try{
+            val intent=Intent(activity,RunService::class.java).putExtra("assisted",assisted)
+            if(Build.VERSION.SDK_INT>=26)startForegroundService(intent) else startService(intent)
+          }catch(_:Exception){emit("tasundi-info","Could not start tracking. Keep Tasundi 365 open and try again.")}
+        }
+        val fine=android.Manifest.permission.ACCESS_FINE_LOCATION
+        if(checkSelfPermission(fine)!=PackageManager.PERMISSION_GRANTED){
+          requestPermissions(arrayOf(fine,android.Manifest.permission.ACCESS_COARSE_LOCATION)){ _ ->
+            if(checkSelfPermission(fine)==PackageManager.PERMISSION_GRANTED)launch()
+            else emit("tasundi-info","Allow precise location while using the app to measure your run.")
+          }
+        }else launch()
+      }
+    }
     @JavascriptInterface fun schedule(raw:String, ask:Boolean) {
       runOnUiThread {
         if (ask && Build.VERSION.SDK_INT>=33 && !requested && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) {
