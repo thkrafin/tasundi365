@@ -24,7 +24,9 @@ const db = (req) =>
   })
 async function run() {
   const { createServer } = await import('vite')
-  const server = await createServer({ server: { port: 5192, host: '127.0.0.1' } })
+  const server = await createServer({
+    server: { port: 5192, host: '127.0.0.1', watch: { ignored: ['**/src-tauri/**'] } },
+  })
   await server.listen()
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   try {
@@ -94,11 +96,65 @@ async function run() {
     await swipe(105)
     await page.waitForSelector('.dashboard')
     await page.screenshot({ path: 'tests/rings.png' })
+    await btn('Quick add').click()
+    await btn('Diary entry').click()
+    await page.getByLabel('Journal text').fill('Field diary')
+    await page.getByText(/· Saved/).waitFor()
+    await page.screenshot({ path: 'tests/diary.png' })
+    const sample = await page.evaluate(() => {
+      const c = document.createElement('canvas')
+      c.width = 700
+      c.height = 850
+      const ctx = c.getContext('2d')
+      ctx.fillRect(0, 0, 700, 850)
+      ctx.fillStyle = 'white'
+      ctx.beginPath()
+      ctx.moveTo(110, 45)
+      ctx.lineTo(630, 65)
+      ctx.lineTo(610, 780)
+      ctx.lineTo(60, 805)
+      ctx.fill()
+      ctx.fillStyle = 'black'
+      ctx.font = '46px sans-serif'
+      ctx.fillText('Tasundi scan', 170, 220)
+      return c.toDataURL()
+    })
+    await btn('Attach').click()
+    await btn('Import page').click()
+    await page
+      .locator('input[accept="image/*"]')
+      .setInputFiles({
+        name: 'page.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from(sample.split(',')[1], 'base64'),
+      })
+    await page.locator('.corner').first().waitFor()
+    await btn('Preview').click()
+    const result = await page.locator('.paper img').evaluate(async (el) => {
+      await el.decode()
+      return [el.naturalWidth, el.naturalHeight]
+    })
+    assert.ok(result[0] > 530 && result[0] < 565 && result[1] > 735 && result[1] < 780)
+    await btn('Save page').click()
+    await page.getByText(/· Saved/).waitFor()
+    await btn('Back to diary').click()
+    await btn('Home').click()
+    await btn('Diary').click()
+    await page.locator('.memory').click()
+    assert.match(await page.getByLabel('Journal text').innerText(), /Field diary/)
+    assert.equal(await page.getByAltText('Page 1').count(), 1)
+    await btn('Quick add').click()
+    await btn('Focus').click()
+    await page.locator('.clockcard.study').scrollIntoViewIfNeeded()
+    await page.screenshot({ path: 'tests/focus.png' })
+    await btn('Settings').click()
+    await page.getByLabel('Pro controls').check()
+    await btn('Close settings').click()
     await btn('Run').click()
     await page.screenshot({ path: 'tests/fitness.png' })
     await btn('BMI').click()
     await page.getByLabel('Height (cm)').fill('175')
-    await page.getByLabel('Weight (kg)').fill('70')
+    await page.getByLabel('Weight (kg)', { exact: true }).fill('70')
     assert.match(await page.locator('output').innerText(), /22\.9/)
     await btn("Save today's weight").click()
     await btn('Imperial').click()
@@ -221,6 +277,31 @@ async function run() {
     await btn('Weekly').click()
     await btn('Today').click()
     assert.equal(await center(), '2024-02-29')
+    await btn('Settings').click()
+    await btn('Encrypted full backup').click()
+    await page.getByPlaceholder(/Backup password/).fill('sample-device-backup')
+    const encrypted = page.waitForEvent('download')
+    await btn('Export').click()
+    const encryptedPath = await (await encrypted).path()
+    const raw = fs.readFileSync(encryptedPath, 'utf8')
+    assert.equal(JSON.parse(raw).reboot, 2)
+    assert(!raw.includes('Field diary'))
+    await btn('Settings').click()
+    await page.locator('input[type=file]').setInputFiles(encryptedPath)
+    await page.getByPlaceholder(/Backup password/).fill('sample-device-backup')
+    page.once('dialog', (d) => d.accept())
+    await btn('Restore').click()
+    await page.waitForSelector('.dashboard')
+    await btn('Diary').click()
+    await page.locator('.memory').filter({ hasText: 'Field diary' }).waitFor()
+    await btn('Diary privacy').click()
+    await page.getByPlaceholder(/New PIN/).fill('913221')
+    await btn('Set PIN').click()
+    await btn('Lock now').click()
+    await page.getByPlaceholder('Diary PIN', { exact: true }).fill('913221')
+    await btn('Unlock').click()
+    await page.locator('.memory').first().waitFor()
+    await btn('Weekly').click()
     assert.deepEqual(errors, [])
     console.log(
       'PASS: Rust SQLite + Svelte, 4 portrait sizes, offline edits, light/AMOLED, midnight, pinch, leap/year anchor, prayers, squats, study, timer reload/expiry, custom habits, reorder/duplicate, Unicode notes.',

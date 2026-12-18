@@ -12,6 +12,45 @@
     refresh,
   } from './fitness'
   import { clock, dateKey, format, total } from './model'
+  import { onMount } from 'svelte'
+  import { health } from './reboot'
+  const config = local('training', {
+    auto: false,
+    outline: false,
+    voice: false,
+    interval: 0,
+    goal: 0,
+    stride: 75,
+    target: 0,
+  })
+  const plans = local(
+    'circuits',
+    [] as { title: string; reps: number; sets: number; done: number; day: string }[],
+  )
+  let exercise = 'Plank',
+    sets = 3,
+    reps = 10,
+    screenLock = false
+  $: day = $health[date] || { sleep: 0, water: 0, steps: 0, waist: 0 }
+  function record(key: keyof typeof day, n: number) {
+    $health[date] = { ...day, [key]: Math.max(0, Number(n) || 0) }
+  }
+  onMount(() => {
+    function sync(e: Event) {
+      record('steps', Number((e as CustomEvent).detail))
+    }
+    window.addEventListener('reboot-steps', sync)
+    return () => window.removeEventListener('reboot-steps', sync)
+  })
+  function box(path: number[][]) {
+    const xs = path.map((p) => p[0]),
+      ys = path.map((p) => p[1])
+    return `${Math.min(...xs) - 8} ${Math.min(...ys) - 8} ${Math.max(...xs) - Math.min(...xs) + 16} ${Math.max(...ys) - Math.min(...ys) + 16}`
+  }
+  $: trend = Object.keys($weights)
+    .sort()
+    .slice(-20)
+    .map((d, i) => [i * 14, -$weights[d].kg * 4])
   export let now: number
   export let date: string
   export let navigate: (index: number, key?: string) => void
@@ -47,6 +86,8 @@
   $: peak = Math.max(...distances, 1)
   const pace = (ms: number, m: number) => (m >= 10 && ms > 0 ? clock((ms * 1000) / m) : '—')
   function action(name: string) {
+    if (name === 'start')
+      window.TasundiDevice?.runPrefs($config.auto, $config.outline, $config.voice)
     window.TasundiDevice?.runAction(name, $runs.assisted ?? $prefs.assisted)
     setTimeout(refresh, 250)
   }
@@ -83,6 +124,19 @@
         <div>Time<b>{clock(time)}</b></div>
         <div>Pace / km<b>{pace(time, meters)}</b></div>
       </div>
+      {#if $runs.live}
+        <p>
+          {$runs.still ? 'Auto-paused' : `${(($runs.speed || 0) * 3.6).toFixed(1)} km/h`} · {Math.max(
+            0,
+            ($config.goal || $prefs.meters) - meters,
+          )} m left
+        </p>
+        {#if $config.interval > 0}<b>
+            {Math.floor(time / ($config.interval * 60000)) % 2 ? 'Walk' : 'Run'} · {clock(
+              $config.interval * 60000 - (time % ($config.interval * 60000)),
+            )}
+          </b>{/if}
+      {/if}
     </section>
     {#if !$runs.start}
       <div class="row">
@@ -100,8 +154,7 @@
       <small>
         {$prefs.assisted
           ? 'Uses additional Android location sources when available. Accuracy varies.'
-          : 'Satellite tracking works without data. Start outside with a clear view of the sky.'} Only
-        totals are saved.
+          : 'Works offline. Start outdoors with a clear view of the sky.'}
       </small>
     {:else}
       <small>
@@ -111,12 +164,37 @@
       </small>
     {/if}
     {#if $runs.message}<small role="status">{$runs.message}</small>{/if}
-    {#if $runs.live}
+    {#if $runs.live && screenLock}
+      <button on:click={() => (screenLock = false)}>Unlock controls</button>
+    {:else if $runs.live}
       <button class="primary" on:click={() => action('pause')}><Pause size={18} />Pause run</button>
+      <button class="plain" on:click={() => (screenLock = true)}>Lock controls</button>
     {:else if $runs.gps}
       <button class="primary" on:click={() => action('start')}>
         <Play size={18} />{$runs.start ? 'Resume run' : 'Start run'}
       </button>
+    {/if}
+    {#if !$runs.start}
+      <details class="panel">
+        <summary>Run options</summary>
+        <label>Target distance (m)<input type="number" min="0" bind:value={$config.goal} /></label>
+        <label>
+          Run / walk intervals (min, 0 = off)<input
+            type="number"
+            min="0"
+            bind:value={$config.interval}
+          />
+        </label>
+        <label class="row">
+          <input type="checkbox" bind:checked={$config.auto} /> Auto-pause when stationary
+        </label>
+        <label class="row">
+          <input type="checkbox" bind:checked={$config.voice} /> Spoken kilometer splits
+        </label>
+        <label class="row">
+          <input type="checkbox" bind:checked={$config.outline} /> Save route shape without coordinates
+        </label>
+      </details>
     {/if}
     {#if !$runs.gps}<button on:click={() => action('settings')}>Enable phone location</button>{/if}
     {#if !$runs.allowed}<button on:click={() => action('permissions')}>
@@ -152,13 +230,32 @@
     </section>
     <h3>Run history</h3>
     {#each [...$runs.history].reverse() as r}
-      <div class="panel row spread">
-        <small>
-          {format(dateKey(new Date(r.start)), { day: 'numeric', month: 'short', year: 'numeric' })}
-        </small><b>{Math.round(r.meters)} m</b>{clock(r.elapsed)}<small>
-          {pace(r.elapsed, r.meters)} / km
-        </small>
-      </div>
+      <details class="panel">
+        <summary>
+          <small>
+            {format(dateKey(new Date(r.start)), {
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric',
+            })}
+          </small><b>{Math.round(r.meters)} m</b>{clock(r.elapsed)}<small>
+            {pace(r.elapsed, r.meters)} / km
+          </small>
+        </summary>
+        <p>{r.elapsed ? ((3600 * r.meters) / r.elapsed).toFixed(1) : 0} km/h average</p>
+        {#if r.path?.length}<svg width="100%" height="150" viewBox={box(r.path)}>
+            <polyline
+              fill="none"
+              stroke="var(--fill)"
+              stroke-width="3"
+              vector-effect="non-scaling-stroke"
+              points={r.path.map((v) => v.join(',')).join(' ')}
+            />
+          </svg>{/if}
+        {#each r.splits || [] as s, i}<p>
+            Km {i + 1} · {clock(s - (r.splits?.[i - 1] || 0))}
+          </p>{/each}
+      </details>
     {:else}<small>Your saved runs will appear here.</small>{/each}
   {:else if tab === 1}
     <section class="display">
@@ -224,6 +321,45 @@
       </button>
     </section>
     <button on:click={() => navigate(0, date)}>Push-ups & squats · Open daily sets</button>
+    <details class="panel">
+      <summary>My workout sets</summary>
+      {#each $plans as plan, i}
+        {@const count = plan.day === date ? plan.done : 0}
+        <p>{plan.title} · {count}/{plan.sets} sets</p>
+        <div class="row">
+          <button
+            class="grow tint"
+            disabled={count >= plan.sets}
+            on:click={() => {
+              $plans[i] = { ...plan, day: date, done: count + 1 }
+            }}
+          >
+            Complete {plan.reps} reps
+          </button>
+          <button
+            on:click={() => {
+              if (confirm('Remove exercise?')) $plans = $plans.filter((_, j) => i !== j)
+            }}
+          >
+            ×
+          </button>
+        </div>
+      {/each}
+      <label>Exercise<input bind:value={exercise} /></label>
+      <div class="row">
+        <label>Sets<input type="number" min="1" bind:value={sets} /></label><label>
+          Reps<input type="number" min="1" bind:value={reps} />
+        </label>
+      </div>
+      <button
+        disabled={!exercise.trim() || !(sets >= 1 && reps >= 1)}
+        on:click={() => {
+          $plans = [...$plans, { title: exercise, reps, sets, done: 0, day: date }]
+        }}
+      >
+        Add exercise
+      </button>
+    </details>
   {:else}
     <section class="panel">
       <h3>Body mass index</h3>
@@ -261,7 +397,43 @@
       {:else}<p class="hint">Enter a valid height and weight for an instant result.</p>{/if}
       <small>Adult screening estimate · ages 20+</small>
     </section>
+    <details class="panel">
+      <summary>Daily health</summary>
+      <div class="row spread">
+        Water · {day.water} glasses<button on:click={() => record('water', day.water - 1)}>
+          −
+        </button><button on:click={() => record('water', day.water + 1)}>+</button>
+      </div>
+      {#each ['sleep', 'waist', 'steps'] as field, i}
+        {@const key = field as keyof typeof day}
+        <label>
+          {['Sleep (hours)', 'Waist (cm)', 'Steps'][i]}<input
+            type="number"
+            min="0"
+            value={day[key]}
+            on:change={(e) => record(key, e.currentTarget.valueAsNumber)}
+          />
+        </label>
+      {/each}
+      <button on:click={() => window.TasundiDevice?.readSteps()}>Read step sensor</button>
+      <small>Steps since today's first sensor reading, where supported.</small>
+      <label>Stride (cm)<input type="number" min="1" bind:value={$config.stride} /></label>
+      <p>Estimated walking distance · {((day.steps * $config.stride) / 100000).toFixed(2)} km</p>
+      <label>Target weight (kg)<input type="number" min="0" bind:value={$config.target} /></label>
+      {#if $weights[date] && $config.target > 0}<small>
+          {Math.abs($weights[date].kg - $config.target).toFixed(1)} kg from target
+        </small>{/if}
+    </details>
     <h3>Weight history</h3>
+    {#if trend.length > 1}<svg width="100%" height="90" viewBox={box(trend)}>
+        <polyline
+          fill="none"
+          stroke="var(--fill)"
+          stroke-width="3"
+          vector-effect="non-scaling-stroke"
+          points={trend.map((v) => v.join(',')).join(' ')}
+        />
+      </svg>{/if}
     {#each Object.keys($weights).sort().reverse() as k}
       <div class="row spread panel">
         <small>{k}</small><b>{$weights[k].kg.toFixed(1)} kg</b><small>

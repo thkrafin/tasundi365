@@ -241,7 +241,7 @@ header {
 .hero {
   width: 100%;
   border: 0;
-  background: radial-gradient(circle at 94% 120%,var(--glow),transparent 63%),var(--hero);
+  background: radial-gradient(circle at 94% 120%, var(--glow), transparent 63%), var(--hero);
   color: #fff;
   display: flex;
   align-items: center;
@@ -284,17 +284,29 @@ header {
 .panel.habit[data-kind] {
   border-inline-start: 4px solid var(--accent, var(--fill));
 }
-.panel.habit[data-kind='push'] { --accent: var(--coral) }
-.panel.habit[data-kind='study'] { --accent: var(--sky) }
-.panel.habit[data-kind='prayer'] { --accent: var(--iris) }
-.panel.habit[data-kind='squat'] { --accent: #ffb445 }
-.panel.habit[data-kind='duration'] { --accent: #1cd4b8 }
-.panel.habit input[type=checkbox] { accent-color: var(--accent, var(--fill)) }
+.panel.habit[data-kind='push'] {
+  --accent: var(--coral);
+}
+.panel.habit[data-kind='study'] {
+  --accent: var(--sky);
+}
+.panel.habit[data-kind='prayer'] {
+  --accent: var(--iris);
+}
+.panel.habit[data-kind='squat'] {
+  --accent: #ffb445;
+}
+.panel.habit[data-kind='duration'] {
+  --accent: #1cd4b8;
+}
+.panel.habit input[type='checkbox'] {
+  accent-color: var(--accent, var(--fill));
+}
 .week {
   display: grid;
   gap: 6px;
   grid-template-rows: repeat(3, 1fr) 1.16fr repeat(3, 1fr);
-  height: clamp(394px, calc(100dvh - 300px - var(--top) - var(--bottom)), 650px);
+  height: clamp(380px, calc(100dvh - 350px - var(--top) - var(--bottom)), 650px);
 }
 .daycard {
   display: flex;
@@ -414,7 +426,7 @@ nav {
   z-index: 5;
 }
 nav button {
-  min-width:0;
+  min-width: 0;
   flex: 1;
   flex-direction: column;
   color: var(--muted);
@@ -424,21 +436,73 @@ nav button {
   border: none;
   padding: 6px 0;
 }
-.kind-icon{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:10px;background:color-mix(in srgb,var(--accent,var(--fill)) 23%,var(--card))}
-.panel.habit .bar i{background:var(--accent,var(--fill))}
-.panel.habit.achieved .percent,.habit .exercise.finished{background:var(--soft);color:var(--green);border-radius:12px}
-.reps{display:flex;align-items:center;gap:6px;margin:6px 0}
-.reps button{min-width:45px;min-height:40px;border-radius:14px}
-.reps small{margin-left:auto}
-dialog label.row{margin:10px 0}
-dialog label.row input:not([type=checkbox]){max-width:48%}
-@keyframes celebrate{50%{transform:scale(1.12) rotate(-4deg)}}
-@media(prefers-reduced-motion:no-preference){
-  .achieved .percent,.won{animation:celebrate .4s ease-out}
-  .bar i,.habit-preview i{transition:width .3s ease}
+.kind-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent, var(--fill)) 23%, var(--card));
 }
-.still *, .still *::before,.still *::after{animation:none!important;transition:none!important}
-@media(max-width:350px){nav button{font-size:10px}.kind-icon{display:none}}
+.panel.habit .bar i {
+  background: var(--accent, var(--fill));
+}
+.panel.habit.achieved .percent,
+.habit .exercise.finished {
+  background: var(--soft);
+  color: var(--green);
+  border-radius: 12px;
+}
+.reps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+}
+.reps button {
+  min-width: 45px;
+  min-height: 40px;
+  border-radius: 14px;
+}
+.reps small {
+  margin-left: auto;
+}
+dialog label.row {
+  margin: 10px 0;
+}
+dialog label.row input:not([type='checkbox']) {
+  max-width: 48%;
+}
+@keyframes celebrate {
+  50% {
+    transform: scale(1.12) rotate(-4deg);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .achieved .percent,
+  .won {
+    animation: celebrate 0.4s ease-out;
+  }
+  .bar i,
+  .habit-preview i {
+    transition: width 0.3s ease;
+  }
+}
+.still *,
+.still *::before,
+.still *::after {
+  animation: none !important;
+  transition: none !important;
+}
+@media (max-width: 350px) {
+  nav button {
+    font-size: 10px;
+  }
+  .kind-icon {
+    display: none;
+  }
+}
 .panel,
 dialog,
 .summary {
@@ -775,6 +839,150 @@ dialog h3 {
   background: var(--card);
   color: var(--red);
 }
+.segments {
+  display: flex;
+  background: var(--line);
+  border-radius: 13px;
+  padding: 3px;
+  margin: 5px 0;
+}
+.segments button {
+  flex: 1;
+  padding: 4px 0;
+  min-height: 32px;
+  font-size: 13px;
+  background: transparent;
+  border: 0;
+}
+.segments button.active {
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 10px;
+  box-shadow: 0 1px 4px #0001;
+}
+.app nav button.active {
+  background: none;
+  color: var(--green);
+}
+.plus {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--green);
+  color: var(--card);
+}
+.shortcuts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 14px 0;
+}
+.shortcuts button {
+  justify-content: flex-start;
+  padding: 14px;
+  color: var(--green);
+  background: var(--bg);
+  border: none;
+}
+dialog.sheet {
+  margin: auto auto 0;
+  border-radius: 25px 25px 0 0;
+  padding: 20px 16px calc(15px + var(--bottom));
+  width: min(100%, 600px);
+}
+.set-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 14px 0 0;
+}
+.set-tabs button {
+  flex: 1;
+  min-width: 0;
+  padding: 4px;
+  min-height: 42px;
+  border-radius: 14px;
+}
+.set-tabs button.active {
+  background: var(--green);
+  color: var(--card);
+}
+.undo-log {
+  position: fixed;
+  bottom: calc(var(--nav) + 10px + var(--bottom));
+  left: 50%;
+  translate: -50%;
+  z-index: 6;
+  color: var(--card);
+  background: var(--ink);
+  border-radius: 30px;
+  max-width: 80vw;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.panel.habit {
+  touch-action: pan-y;
+  scroll-margin-top: 12px;
+}
+.editor.simple .panel.habit {
+  border: 0;
+  border-radius: 22px;
+}
+.editor.simple .bar {
+  height: 5px;
+}
+.editor.simple .exercise {
+  padding: 6px 0;
+}
+.simple .reps button {
+  flex: 1;
+  border: 0;
+  background: var(--bg);
+  min-height: 44px;
+}
+.simple .exercise.finished {
+  background: transparent;
+}
+.mark.celebrating {
+  animation: celebrate 0.55s ease-in-out 2;
+}
+.large button,
+.large label,
+.large .prose {
+  font-size: 17px;
+}
+.large nav button {
+  font-size: 12px;
+}
+.lefty .reps,
+.lefty .clockcard .row,
+.lefty nav {
+  flex-direction: row-reverse;
+}
+:root[data-palette='Ocean'] {
+  --hero: #133955;
+  --glow: #167189;
+  --fill: #2299dd;
+  --soft: #2196f324;
+}
+:root[data-palette='Sunset'] {
+  --hero: #7e3030;
+  --glow: #c56145;
+  --fill: #e87655;
+  --soft: #e8765524;
+}
+:root[data-palette='Lavender'] {
+  --hero: #49347a;
+  --glow: #8661bf;
+  --fill: #9977de;
+  --soft: #9977de24;
+}
+:root[data-palette='Monochrome'] .app {
+  --hero: #222;
+  --fill: #888;
+  --glow: #555;
+}
 @media (max-height: 730px) {
   .app {
     padding-top: calc(3px + var(--top));
@@ -792,7 +1000,7 @@ dialog h3 {
     margin: 0 -5px 4px;
   }
   .week {
-    height: clamp(363px, calc(100dvh - 238px - var(--top) - var(--bottom)), 500px);
+    height: clamp(342px, calc(100dvh - 286px - var(--top) - var(--bottom)), 500px);
     gap: 4px;
   }
   .daycard {

@@ -22,8 +22,42 @@
     score,
     week,
     type State,
+    type Day,
+    emptyDay,
+    changeTimer,
   } from './model'
   import { distance, runs, prefs, workouts } from './fitness'
+  import { options } from './reboot'
+  export let quick: (a: string) => void
+  export let update: (key: string, d: Day, ask?: boolean) => void
+  let lazy = false,
+    skip = 0,
+    easy = false,
+    undo: Day | undefined
+  $: todo = habits.filter((l) => fraction(l) < 1 && l.kind !== 'prayer')
+  $: next = todo[skip % todo.length]
+  function smallStep() {
+    const l = structuredClone(next),
+      day = state.days[date] || emptyDay()
+    if (l.kind === 'study') {
+      if (l.timers[0].deadline || l.timers[0].remaining) {
+        quick('focus')
+        return
+      }
+      changeTimer(l, 0, 'configure', Date.now(), easy ? 1 : 5)
+      changeTimer(l, 0, 'toggle', Date.now())
+    } else if (l.values.length) {
+      const i = l.values.findIndex((v, i) => v < l.goals[i])
+      l.values[i] = Math.min(l.goals[i], l.values[i] + (easy ? 1 : 5))
+    } else l.actual = Math.min(l.target, l.actual + 1)
+    undo = day
+    update(
+      date,
+      { ...day, logs: [...day.logs.filter((v) => v.id !== l.id), l] },
+      l.kind === 'study',
+    )
+    if (l.kind === 'study') quick('focus')
+  }
 
   export let state: State
   export let date: string
@@ -106,65 +140,110 @@
       </button>
     </div>
   </section>
-  <button class="primary launch" on:click={() => navigate(-2)}>
-    <Footprints size={19} />{$runs.start ? 'Return to run' : 'Run · Workout · BMI'}<ChevronRight
-      size={18}
-    />
-  </button>
+  {#if $runs.start}<button class="primary launch" on:click={() => navigate(-2)}>
+      Return to run
+    </button>{/if}
   <div class="row spread">
-    <button class="plain" on:click={() => links.showModal()}>
-      <SlidersHorizontal size={15} />Edit rings
-    </button>
+    {#if $options.pro}<button class="plain" on:click={() => links.showModal()}>
+        <SlidersHorizontal size={15} />Edit rings
+      </button>{:else}<button class="plain" on:click={() => (lazy = !lazy)}>
+        {lazy ? 'Show all' : 'Do one thing'}
+      </button>{/if}
     <button class="plain" on:click={() => navigate(1, date)}>
-      Swipe left for Weekly <ChevronRight size={16} />
+      Calendar <ChevronRight size={16} />
     </button>
   </div>
-  <div class="strip">
-    {#each week(date) as k}
-      <button class:today-chip={date === k} aria-label="Open {k}" on:click={() => navigate(0, k)}>
-        <small>{format(k, { weekday: 'narrow' })}</small>
-        <span style:--amount={`${score(state, k) * 360}deg`}><b>{Number(k.slice(-2))}</b></span>
+  {#if lazy}
+    <section class="panel">
+      {#if next}
+        <h2>{next.title}</h2>
+        <button class="primary wide" on:click={smallStep}>
+          {next.kind === 'study'
+            ? next.timers[0].deadline || next.timers[0].remaining
+              ? 'Open timer'
+              : `Focus for ${easy ? 1 : 5} min`
+            : next.values.length
+              ? `Log ${Math.min(easy ? 1 : 5, next.goals[next.values.findIndex((v, i) => v < next.goals[i])] - next.values[next.values.findIndex((v, i) => v < next.goals[i])])} reps`
+              : next.kind === 'check'
+                ? 'Done'
+                : '+1'}
+        </button>
+        <div class="row spread">
+          <button class="plain" on:click={() => (easy = !easy)}>
+            {easy ? 'Standard' : 'Easier'}
+          </button><button class="plain" on:click={() => skip++}>Another</button>
+        </div>
+      {:else}<p>All small steps done.</p>{/if}
+      {#if undo}<button
+          on:click={() => {
+            if (undo) update(date, undo)
+            undo = undefined
+          }}
+        >
+          Undo
+        </button>{/if}
+    </section>
+  {:else}
+    <div class="strip">
+      {#each week(date) as k}
+        <button class:today-chip={date === k} aria-label="Open {k}" on:click={() => navigate(0, k)}>
+          <small>{format(k, { weekday: 'narrow' })}</small>
+          <span style:--amount={`${score(state, k) * 360}deg`}><b>{Number(k.slice(-2))}</b></span>
+        </button>
+      {/each}
+    </div>
+    <div class="row spread">
+      <h2>Today’s habits</h2>
+      <button class="plain" on:click={() => navigate(0, date)}>
+        Edit day <ChevronRight size={16} />
       </button>
-    {/each}
-  </div>
-  <div class="row spread">
-    <h2>Today’s habits</h2>
-    <button class="plain" on:click={() => navigate(0, date)}>
-      Edit day <ChevronRight size={16} />
-    </button>
-  </div>
-  {#each habits as habit}
-    {@const time = habit.kind === 'study' || habit.kind === 'duration'}
-    <button class="habit-preview" data-kind={habit.kind} on:click={() => navigate(0, date)}>
-      <span class="badge">
-        <svelte:component
-          this={fraction(habit) === 1
-            ? CircleCheck
-            : habit.kind === 'study'
-              ? BookOpen
-              : habit.kind === 'prayer'
-                ? Moon
-                : habit.kind === 'push'
-                  ? Dumbbell
-                  : habit.kind === 'duration'
-                    ? Timer
-                    : Activity}
-          size={19}
-        />
-      </span>
-      <span class="grow">
-        {habit.title}<span class="track"><i style:width={`${fraction(habit) * 100}%`}></i></span>
-      </span>
-      <small>
-        {habit.kind === 'study' ? minutes(actual(habit)) : actual(habit)}/{habit.kind === 'study'
-          ? minutes(habit.target)
-          : habit.target}{time ? ' min' : ''}
-      </small>
-      <ChevronRight size={15} />
-    </button>
-  {:else}<button class="primary" on:click={() => navigate(0, date)}>
-      Add your first habit
-    </button>{/each}
+    </div>
+    {#each habits as habit}
+      {@const time = habit.kind === 'study' || habit.kind === 'duration'}
+      <button
+        class="habit-preview"
+        data-kind={habit.kind}
+        on:click={() => {
+          navigate(0, date)
+          requestAnimationFrame(() => {
+            const card = Array.from(document.querySelectorAll<HTMLElement>('.habit')).find(
+              (el) => el.dataset.id === habit.id,
+            )
+            card?.querySelector<HTMLButtonElement>('.heading[aria-expanded=false]')?.click()
+            requestAnimationFrame(() => card?.scrollIntoView({ block: 'start' }))
+          })
+        }}
+      >
+        <span class="badge">
+          <svelte:component
+            this={fraction(habit) === 1
+              ? CircleCheck
+              : habit.kind === 'study'
+                ? BookOpen
+                : habit.kind === 'prayer'
+                  ? Moon
+                  : habit.kind === 'push'
+                    ? Dumbbell
+                    : habit.kind === 'duration'
+                      ? Timer
+                      : Activity}
+            size={19}
+          />
+        </span>
+        <span class="grow">
+          {habit.title}<span class="track"><i style:width={`${fraction(habit) * 100}%`}></i></span>
+        </span>
+        <small>
+          {habit.kind === 'study' ? minutes(actual(habit)) : actual(habit)}/{habit.kind === 'study'
+            ? minutes(habit.target)
+            : habit.target}{time ? ' min' : ''}
+        </small>
+        <ChevronRight size={15} />
+      </button>
+    {:else}<button class="primary" on:click={() => navigate(0, date)}>
+        Add your first habit
+      </button>{/each}
+  {/if}
 </div>
 <dialog bind:this={links}>
   <div class="row spread">

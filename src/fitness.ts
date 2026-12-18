@@ -1,7 +1,14 @@
 import { writable } from 'svelte/store'
 import { dateKey, shift, total } from './model'
 
-export type Run = { start: number; meters: number; elapsed: number; assisted: boolean }
+export type Run = {
+  start: number
+  meters: number
+  elapsed: number
+  assisted: boolean
+  splits?: number[]
+  path?: number[][]
+}
 type Snapshot = Partial<Run> & {
   history: Run[]
   live: boolean
@@ -9,6 +16,8 @@ type Snapshot = Partial<Run> & {
   allowed: boolean
   message: string
   accuracy: number
+  speed: number
+  still: boolean
 }
 function read(): Snapshot {
   return JSON.parse(window.TasundiDevice?.runState?.() || '{"history":[]}')
