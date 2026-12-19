@@ -24,7 +24,9 @@ const db = (req) =>
   })
 async function run() {
   const { createServer } = await import('vite')
-  const server = await createServer({ server: { port: 5192, host: '127.0.0.1' } })
+  const server = await createServer({
+    server: { port: 5192, host: '127.0.0.1', watch: { ignored: ['**/src-tauri/**'] } },
+  })
   await server.listen()
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   try {
@@ -42,6 +44,26 @@ async function run() {
     await page.exposeFunction('testDatabase', db)
     await page.clock.install({ time: new Date('2024-02-28T23:59:00+06:00') })
     await page.goto('http://127.0.0.1:5192')
+    const swipe = (dx, dy = 0) =>
+      page.evaluate(
+        ([dx, dy]) => {
+          const main = document.querySelector('main')
+          const touch = (x, y) => new Touch({ identifier: 1, target: main, clientX: x, clientY: y })
+          main.dispatchEvent(new TouchEvent('touchstart', { touches: [touch(160, 100)] }))
+          main.dispatchEvent(
+            new TouchEvent('touchend', {
+              touches: [],
+              changedTouches: [touch(160 + dx, 100 + dy)],
+            }),
+          )
+        },
+        [dx, dy],
+      )
+    await page.waitForSelector('.dashboard')
+    assert.equal(await page.locator('.dial circle').count(), 3)
+    await swipe(-100, 180)
+    assert(await page.isVisible('.dashboard'))
+    await swipe(-105)
     await page.waitForSelector('.daycard')
     await page.context().setOffline(true)
     const center = () => page.locator('.daycard.selected').getAttribute('data-date')
@@ -64,13 +86,112 @@ async function run() {
       assert.ok(size[0] <= width && size[1] <= size[2], `layout ${width}x${height}: ${size}`)
     }
     await page.setViewportSize({ width: 390, height: 844 })
+    assert.equal(
+      await page.evaluate(() => document.documentElement.classList.contains('dark')),
+      true,
+    )
+    await page.clock.fastForward(6 * 3600000)
+    await page.waitForFunction(() => !document.documentElement.classList.contains('dark'))
     await page.screenshot({ path: 'tests/week.png' })
+    await swipe(105)
+    await page.waitForSelector('.dashboard')
+    await page.screenshot({ path: 'tests/rings.png' })
+    await btn('Quick add').click()
+    await btn('Diary entry').click()
+    await page.getByLabel('Journal text').fill('Field diary')
+    await page.getByText(/· Saved/).waitFor()
+    await page.screenshot({ path: 'tests/diary.png' })
+    const sample = await page.evaluate(() => {
+      const c = document.createElement('canvas')
+      c.width = 700
+      c.height = 850
+      const ctx = c.getContext('2d')
+      ctx.fillRect(0, 0, 700, 850)
+      ctx.fillStyle = 'white'
+      ctx.beginPath()
+      ctx.moveTo(110, 45)
+      ctx.lineTo(630, 65)
+      ctx.lineTo(610, 780)
+      ctx.lineTo(60, 805)
+      ctx.fill()
+      ctx.fillStyle = 'black'
+      ctx.font = '46px sans-serif'
+      ctx.fillText('Tasundi scan', 170, 220)
+      return c.toDataURL()
+    })
+    await btn('Attach').click()
+    await btn('Import page').click()
+    await page
+      .locator('input[accept="image/*"]')
+      .setInputFiles({
+        name: 'page.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from(sample.split(',')[1], 'base64'),
+      })
+    await page.locator('.corner').first().waitFor()
+    await btn('Preview').click()
+    const result = await page.locator('.paper img').evaluate(async (el) => {
+      await el.decode()
+      return [el.naturalWidth, el.naturalHeight]
+    })
+    assert.ok(result[0] > 530 && result[0] < 565 && result[1] > 735 && result[1] < 780)
+    await btn('Save page').click()
+    await page.getByText(/· Saved/).waitFor()
+    await btn('Back to diary').click()
+    await btn('Home').click()
+    await btn('Diary').click()
+    await page.locator('.memory').click()
+    assert.match(await page.getByLabel('Journal text').innerText(), /Field diary/)
+    assert.equal(await page.getByAltText('Page 1').count(), 1)
+    await btn('Quick add').click()
+    await btn('Focus').click()
+    await page.locator('.clockcard.study').scrollIntoViewIfNeeded()
+    await page.screenshot({ path: 'tests/focus.png' })
+    await btn('Settings').click()
+    await page.getByLabel('Pro controls').check()
+    await btn('Close settings').click()
+    await btn('Run').click()
+    await page.screenshot({ path: 'tests/fitness.png' })
+    await btn('BMI').click()
+    await page.getByLabel('Height (cm)').fill('175')
+    await page.getByLabel('Weight (kg)', { exact: true }).fill('70')
+    assert.match(await page.locator('output').innerText(), /22\.9/)
+    await btn("Save today's weight").click()
+    await btn('Imperial').click()
+    await page.getByLabel('Feet').fill('5')
+    await page.getByLabel('Inches').fill('10')
+    await page.getByLabel('Weight (lb)').fill('180')
+    assert.match(await page.locator('output').innerText(), /25\.8/)
+    await page.getByLabel('Inches').fill('12')
+    assert.equal(await page.locator('output').count(), 0)
+    await btn('Workout').click()
+    await btn('Start workout').click()
+    await page.clock.fastForward(65000)
+    await btn('Pause workout').click()
+    await btn('Log 1 full minutes').click()
+    await btn('+30 min').click()
+    await btn('Home').click()
+    assert.match(await page.locator('.rings').innerText(), /31 min/)
+    await btn('View streak and analytics').click()
+    assert.match(await page.locator('dialog[open]').innerText(), /31 min this week/)
+    await btn('Close analytics').click()
+    await page.setViewportSize({ width: 320, height: 640 })
+    for (const name of ['Home', 'Run', 'Workout', 'BMI']) {
+      await (name === 'Run' ? page.locator('nav').getByText('Run') : btn(name)).click()
+      assert.ok(await page.evaluate(() => document.body.scrollWidth <= 320), name)
+    }
+    assert.match(await page.locator('.fitness').innerText(), /70.0 kg/)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await btn('Weekly').click()
     await btn('Toggle theme').click()
     assert.equal(
       await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
       'rgb(0, 0, 0)',
     )
     await page.screenshot({ path: 'tests/dark.png' })
+    await btn('Home').click()
+    await page.screenshot({ path: 'tests/rings-dark.png' })
+    await btn('Weekly').click()
     const gesture = async (ratio) =>
       page.evaluate((ratio) => {
         const main = document.querySelector('main')
@@ -113,6 +234,7 @@ async function run() {
     )
     await page.context().setOffline(false)
     await page.reload()
+    await btn('Weekly').click()
     await page.waitForSelector('.daycard')
     assert.equal(await center(), '2024-02-29')
     await page.getByLabel('Go to date').fill('2024-12-31')
@@ -155,6 +277,31 @@ async function run() {
     await btn('Weekly').click()
     await btn('Today').click()
     assert.equal(await center(), '2024-02-29')
+    await btn('Settings').click()
+    await btn('Encrypted full backup').click()
+    await page.getByPlaceholder(/Backup password/).fill('sample-device-backup')
+    const encrypted = page.waitForEvent('download')
+    await btn('Export').click()
+    const encryptedPath = await (await encrypted).path()
+    const raw = fs.readFileSync(encryptedPath, 'utf8')
+    assert.equal(JSON.parse(raw).reboot, 2)
+    assert(!raw.includes('Field diary'))
+    await btn('Settings').click()
+    await page.locator('input[type=file]').setInputFiles(encryptedPath)
+    await page.getByPlaceholder(/Backup password/).fill('sample-device-backup')
+    page.once('dialog', (d) => d.accept())
+    await btn('Restore').click()
+    await page.waitForSelector('.dashboard')
+    await btn('Diary').click()
+    await page.locator('.memory').filter({ hasText: 'Field diary' }).waitFor()
+    await btn('Diary privacy').click()
+    await page.getByPlaceholder(/New PIN/).fill('913221')
+    await btn('Set PIN').click()
+    await btn('Lock now').click()
+    await page.getByPlaceholder('Diary PIN', { exact: true }).fill('913221')
+    await btn('Unlock').click()
+    await page.locator('.memory').first().waitFor()
+    await btn('Weekly').click()
     assert.deepEqual(errors, [])
     console.log(
       'PASS: Rust SQLite + Svelte, 4 portrait sizes, offline edits, light/AMOLED, midnight, pinch, leap/year anchor, prayers, squats, study, timer reload/expiry, custom habits, reorder/duplicate, Unicode notes.',
